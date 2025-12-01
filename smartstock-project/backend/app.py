@@ -1,41 +1,30 @@
 """
-SmartStock - Servidor API REST
-==============================
-
-Este archivo contiene el servidor Flask con todos los endpoints
-de la API para el sistema SmartStock.
-
-Para ejecutar:
-    python app.py
-
-El servidor estará disponible en: http://localhost:5000
+SmartStock - Servidor API REST (Versión Completa)
+=================================================
 """
 
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 import pandas as pd
 import os
+from datetime import datetime
 
-# Importar nuestro motor de reglas
 from motor_reglas import MotorReglas, AnalizadorInventario, AnalizadorContratos
 
+app = Flask(__name__)
+CORS(app)
+
 # ============================================================================
-# CONFIGURACIÓN DE LA APLICACIÓN
+# ALMACENAMIENTO EN MEMORIA (para el hackathon)
 # ============================================================================
 
-app = Flask(__name__)
-CORS(app)  # Permitir peticiones desde el frontend
+HISTORIAL_PEDIDOS = []  # Lista para guardar pedidos
 
 # ============================================================================
 # CARGA DE DATOS
 # ============================================================================
 
 def cargar_datos():
-    """
-    Carga los datos desde los archivos CSV.
-    Busca los archivos en la carpeta 'data' del proyecto.
-    """
-    # Determinar la ruta base del proyecto
     base_path = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     data_path = os.path.join(base_path, 'data')
     
@@ -44,56 +33,38 @@ def cargar_datos():
         contratos = pd.read_csv(os.path.join(data_path, 'contratos_clientes.csv'))
         productos = pd.read_csv(os.path.join(data_path, 'productos.csv'))
         
-        print(f"✅ Datos cargados correctamente:")
-        print(f"   - Clientes: {len(clientes)}")
-        print(f"   - Contratos: {len(contratos)}")
-        print(f"   - Productos: {len(productos)}")
-        
+        print(f"✅ Datos cargados: {len(clientes)} clientes, {len(contratos)} contratos, {len(productos)} productos")
         return clientes, contratos, productos
     except Exception as e:
-        print(f"❌ Error cargando datos: {e}")
-        print(f"   Buscando en: {data_path}")
+        print(f"❌ Error: {e}")
         return None, None, None
 
-# Cargar datos al iniciar
 CLIENTES, CONTRATOS, PRODUCTOS = cargar_datos()
 
 # ============================================================================
-# ENDPOINTS DE LA API
+# ENDPOINTS
 # ============================================================================
 
 @app.route('/')
 def home():
-    """Página de inicio con información de la API."""
     return jsonify({
         "nombre": "SmartStock API",
-        "version": "1.0.0",
-        "descripcion": "Control Inteligente de Incentivos Corporativos",
-        "endpoints": {
-            "GET /api/health": "Verificar estado del servidor",
-            "GET /api/clientes": "Listar todos los clientes",
-            "GET /api/productos": "Listar todos los productos",
-            "GET /api/inventario": "Estado del inventario con alertas",
-            "GET /api/estadisticas": "Métricas globales del sistema",
-            "GET /api/contratos/acaparamiento": "Contratos con problemas",
-            "POST /api/pedido/validar": "Validar un pedido nuevo"
-        }
+        "version": "2.0.0",
+        "estado": "activo"
     })
 
 
 @app.route('/api/health')
 def health():
-    """Endpoint de salud del servicio."""
     return jsonify({
         "status": "ok",
-        "mensaje": "Servidor funcionando correctamente",
+        "mensaje": "Servidor funcionando",
         "datos_cargados": CLIENTES is not None
     })
 
 
 @app.route('/api/clientes')
 def listar_clientes():
-    """Obtiene la lista de todos los clientes."""
     if CLIENTES is None:
         return jsonify({"error": "Datos no cargados"}), 500
     
@@ -105,7 +76,6 @@ def listar_clientes():
 
 @app.route('/api/productos')
 def listar_productos():
-    """Obtiene la lista de todos los productos."""
     if PRODUCTOS is None:
         return jsonify({"error": "Datos no cargados"}), 500
     
@@ -117,33 +87,30 @@ def listar_productos():
 
 @app.route('/api/inventario')
 def obtener_inventario():
-    """Obtiene el estado completo del inventario con alertas."""
     if PRODUCTOS is None:
         return jsonify({"error": "Datos no cargados"}), 500
     
-    reporte = AnalizadorInventario.generar_reporte(PRODUCTOS)
-    return jsonify(reporte)
+    return jsonify(AnalizadorInventario.generar_reporte(PRODUCTOS))
 
 
 @app.route('/api/estadisticas')
 def obtener_estadisticas():
-    """Obtiene estadísticas globales del sistema."""
     if CONTRATOS is None:
         return jsonify({"error": "Datos no cargados"}), 500
     
     stats = AnalizadorContratos.estadisticas_globales(CONTRATOS)
+    stats["pedidos_hoy"] = len([p for p in HISTORIAL_PEDIDOS 
+                                if p["fecha"].startswith(datetime.now().strftime("%Y-%m-%d"))])
+    stats["pedidos_aprobados"] = len([p for p in HISTORIAL_PEDIDOS if p["estado"] == "aprobado"])
     return jsonify(stats)
 
 
 @app.route('/api/contratos/acaparamiento')
 def detectar_acaparamiento():
-    """Detecta contratos con problemas de acaparamiento."""
     if CONTRATOS is None or CLIENTES is None:
         return jsonify({"error": "Datos no cargados"}), 500
     
-    # Obtener umbral de los parámetros (default 50%)
     umbral = request.args.get('umbral', 50, type=int)
-    
     problemas = AnalizadorContratos.detectar_acaparamiento(CONTRATOS, CLIENTES, umbral)
     
     return jsonify({
@@ -153,33 +120,77 @@ def detectar_acaparamiento():
     })
 
 
+@app.route('/api/contratos')
+def listar_contratos():
+    """Lista todos los contratos con información completa."""
+    if CONTRATOS is None or CLIENTES is None or PRODUCTOS is None:
+        return jsonify({"error": "Datos no cargados"}), 500
+    
+    resultado = []
+    for _, contrato in CONTRATOS.iterrows():
+        cliente = CLIENTES[CLIENTES['id'] == int(contrato['client_id'])]
+        producto = PRODUCTOS[PRODUCTOS['id'] == int(contrato['product_id'])]
+        
+        nombre_cliente = str(cliente.iloc[0]['name']) if not cliente.empty else 'Desconocido'
+        nombre_producto = str(producto.iloc[0]['name']) if not producto.empty else 'Desconocido'
+        
+        card_current = int(contrato['card_current_amount'])
+        card_inactive = int(contrato['card_inactive_amount'])
+        card_limit = int(contrato['card_limit_amount'])
+        
+        porcentaje = (card_inactive / card_current * 100) if card_current > 0 else 0
+        
+        resultado.append({
+            "id": int(contrato['id']),
+            "cliente_id": int(contrato['client_id']),
+            "cliente_nombre": nombre_cliente,
+            "producto_id": int(contrato['product_id']),
+            "producto_nombre": nombre_producto,
+            "limite": card_limit,
+            "actuales": card_current,
+            "inactivas": card_inactive,
+            "en_uso": card_current - card_inactive,
+            "porcentaje_inactivas": round(porcentaje, 1),
+            "maximo_pedido": int(MotorReglas.aplicar_regla_oro(contrato))
+        })
+    
+    # Ordenar por porcentaje de inactivas
+    resultado.sort(key=lambda x: x['porcentaje_inactivas'], reverse=True)
+    
+    return jsonify({
+        "total": len(resultado),
+        "contratos": resultado
+    })
+
+
 @app.route('/api/cliente/<int:cliente_id>/contratos')
 def contratos_cliente(cliente_id):
-    """Obtiene todos los contratos de un cliente específico."""
     if CONTRATOS is None or PRODUCTOS is None:
         return jsonify({"error": "Datos no cargados"}), 500
     
-    # Filtrar contratos del cliente
     contratos_cliente = CONTRATOS[CONTRATOS['client_id'] == cliente_id]
     
     if contratos_cliente.empty:
-        return jsonify({"error": "Cliente no tiene contratos"}), 404
+        return jsonify({"error": "Cliente no tiene contratos", "contratos": []}), 200
     
     resultado = []
     for _, contrato in contratos_cliente.iterrows():
-        producto = PRODUCTOS[PRODUCTOS['id'] == contrato['product_id']]
-        nombre_producto = producto.iloc[0]['name'] if not producto.empty else 'Desconocido'
+        producto = PRODUCTOS[PRODUCTOS['id'] == int(contrato['product_id'])]
+        nombre_producto = str(producto.iloc[0]['name']) if not producto.empty else 'Desconocido'
+        
+        card_current = int(contrato['card_current_amount'])
+        card_inactive = int(contrato['card_inactive_amount'])
         
         resultado.append({
             "contrato_id": int(contrato['id']),
             "producto_id": int(contrato['product_id']),
             "producto_nombre": nombre_producto,
             "limite_contrato": int(contrato['card_limit_amount']),
-            "tarjetas_actuales": int(contrato['card_current_amount']),
-            "tarjetas_inactivas": int(contrato['card_inactive_amount']),
-            "tarjetas_en_uso": int(contrato['card_current_amount'] - contrato['card_inactive_amount']),
-            "porcentaje_inactivas": round(MotorReglas.calcular_porcentaje_inactivas(contrato), 2),
-            "maximo_pedido": MotorReglas.aplicar_regla_oro(contrato)
+            "tarjetas_actuales": card_current,
+            "tarjetas_inactivas": card_inactive,
+            "tarjetas_en_uso": card_current - card_inactive,
+            "porcentaje_inactivas": round((card_inactive / card_current * 100) if card_current > 0 else 0, 2),
+            "maximo_pedido": int(MotorReglas.aplicar_regla_oro(contrato))
         })
     
     return jsonify({
@@ -191,20 +202,9 @@ def contratos_cliente(cliente_id):
 
 @app.route('/api/pedido/validar', methods=['POST'])
 def validar_pedido():
-    """
-    Valida un pedido aplicando la Regla de Oro.
-    
-    Body JSON esperado:
-    {
-        "cliente_id": 3,
-        "producto_id": 6,
-        "cantidad": 1000
-    }
-    """
     if CONTRATOS is None or PRODUCTOS is None:
         return jsonify({"error": "Datos no cargados"}), 500
     
-    # Obtener datos del request
     datos = request.get_json()
     
     if not datos:
@@ -214,15 +214,9 @@ def validar_pedido():
     producto_id = datos.get('producto_id')
     cantidad = datos.get('cantidad')
     
-    # Validar campos requeridos
-    if cliente_id is None:
-        return jsonify({"error": "Se requiere cliente_id"}), 400
-    if producto_id is None:
-        return jsonify({"error": "Se requiere producto_id"}), 400
-    if cantidad is None:
-        return jsonify({"error": "Se requiere cantidad"}), 400
+    if not all([cliente_id, producto_id, cantidad]):
+        return jsonify({"error": "Faltan campos requeridos"}), 400
     
-    # Ejecutar validación
     resultado = MotorReglas.validar_pedido(
         cliente_id=int(cliente_id),
         producto_id=int(producto_id),
@@ -234,28 +228,98 @@ def validar_pedido():
     return jsonify(resultado)
 
 
+@app.route('/api/pedido/confirmar', methods=['POST'])
+def confirmar_pedido():
+    """Confirma un pedido y lo guarda en el historial."""
+    if CONTRATOS is None or PRODUCTOS is None or CLIENTES is None:
+        return jsonify({"error": "Datos no cargados"}), 500
+    
+    datos = request.get_json()
+    
+    if not datos:
+        return jsonify({"error": "Se requiere body JSON"}), 400
+    
+    cliente_id = datos.get('cliente_id')
+    producto_id = datos.get('producto_id')
+    cantidad = datos.get('cantidad')
+    
+    if not all([cliente_id, producto_id, cantidad]):
+        return jsonify({"error": "Faltan campos requeridos"}), 400
+    
+    # Primero validar
+    resultado = MotorReglas.validar_pedido(
+        cliente_id=int(cliente_id),
+        producto_id=int(producto_id),
+        cantidad_solicitada=int(cantidad),
+        contratos_df=CONTRATOS,
+        productos_df=PRODUCTOS
+    )
+    
+    # Si está aprobado o parcialmente aprobado, guardar en historial
+    if resultado['estado'] in ['aprobado', 'aprobado_parcial'] and resultado['cantidad_aprobada'] > 0:
+        cliente = CLIENTES[CLIENTES['id'] == int(cliente_id)]
+        producto = PRODUCTOS[PRODUCTOS['id'] == int(producto_id)]
+        
+        pedido = {
+            "id": len(HISTORIAL_PEDIDOS) + 1,
+            "fecha": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "cliente_id": int(cliente_id),
+            "cliente_nombre": str(cliente.iloc[0]['name']) if not cliente.empty else 'Desconocido',
+            "producto_id": int(producto_id),
+            "producto_nombre": str(producto.iloc[0]['name']) if not producto.empty else 'Desconocido',
+            "cantidad_solicitada": int(cantidad),
+            "cantidad_aprobada": resultado['cantidad_aprobada'],
+            "estado": resultado['estado'],
+            "mensaje": resultado['mensaje'],
+            "tracking": f"SS-{datetime.now().strftime('%Y%m%d')}-{len(HISTORIAL_PEDIDOS) + 1:04d}"
+        }
+        
+        HISTORIAL_PEDIDOS.append(pedido)
+        
+        return jsonify({
+            "success": True,
+            "mensaje": "Pedido confirmado exitosamente",
+            "pedido": pedido
+        })
+    else:
+        return jsonify({
+            "success": False,
+            "mensaje": resultado['mensaje'],
+            "resultado": resultado
+        })
+
+
+@app.route('/api/pedidos/historial')
+def historial_pedidos():
+    """Obtiene el historial de pedidos."""
+    return jsonify({
+        "total": len(HISTORIAL_PEDIDOS),
+        "pedidos": list(reversed(HISTORIAL_PEDIDOS))  # Más recientes primero
+    })
+
+
+@app.route('/api/pedidos/historial/<int:pedido_id>')
+def detalle_pedido(pedido_id):
+    """Obtiene el detalle de un pedido específico."""
+    pedido = next((p for p in HISTORIAL_PEDIDOS if p['id'] == pedido_id), None)
+    
+    if pedido:
+        return jsonify(pedido)
+    else:
+        return jsonify({"error": "Pedido no encontrado"}), 404
+
+
 # ============================================================================
-# PUNTO DE ENTRADA
+# MAIN
 # ============================================================================
 
 if __name__ == '__main__':
     print("")
-    print("=" * 60)
-    print("  🚀 SmartStock - Control Inteligente de Incentivos")
-    print("=" * 60)
-    print("")
-    print("  Servidor iniciando en: http://localhost:5000")
-    print("")
-    print("  Endpoints disponibles:")
-    print("    GET  /api/health              - Estado del servidor")
-    print("    GET  /api/clientes            - Lista de clientes")
-    print("    GET  /api/productos           - Lista de productos")
-    print("    GET  /api/inventario          - Estado del inventario")
-    print("    GET  /api/estadisticas        - Métricas globales")
-    print("    GET  /api/contratos/acaparamiento - Contratos problemáticos")
-    print("    POST /api/pedido/validar      - Validar un pedido")
-    print("")
-    print("=" * 60)
+    print("=" * 50)
+    print("  🚀 SmartStock API v2.0")
+    print("=" * 50)
+    print("  http://localhost:5000")
+    print("=" * 50)
     print("")
     
     app.run(host='0.0.0.0', port=5000, debug=True)
