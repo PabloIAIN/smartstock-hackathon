@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SmartStock - Control Inteligente de Incentivos Corporativos</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Space+Mono:wght@400;700&display=swap');
+    
+    * {
+      font-family: 'Outfit', sans-serif;
+    }
+    
+    .mono {
+      font-family: 'Space Mono', monospace;
+    }
+    
+    .glass {
+      background: rgba(255, 255, 255, 0.03);
+      backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    
+    .glass-dark {
+      background: rgba(0, 0, 0, 0.4);
+      backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+    
+    .gradient-text {
+      background: linear-gradient(135deg, #60a5fa, #a78bfa, #f472b6);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    
+    .gradient-border {
+      position: relative;
+    }
+    
+    .gradient-border::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      padding: 1px;
+      background: linear-gradient(135deg, #60a5fa, #a78bfa, #f472b6);
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+    }
+    
+    .pulse-glow {
+      animation: pulse-glow 2s ease-in-out infinite;
+    }
+    
+    @keyframes pulse-glow {
+      0%, 100% { box-shadow: 0 0 20px rgba(239, 68, 68, 0.3); }
+      50% { box-shadow: 0 0 40px rgba(239, 68, 68, 0.6); }
+    }
+    
+    .float {
+      animation: float 6s ease-in-out infinite;
+    }
+    
+    @keyframes float {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-10px); }
+    }
+    
+    .slide-in {
+      animation: slideIn 0.5s ease-out forwards;
+    }
+    
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    
+    .progress-bar {
+      position: relative;
+      overflow: hidden;
+    }
+    
+    .progress-bar::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: -100%;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+      animation: shimmer 2s infinite;
+    }
+    
+    @keyframes shimmer {
+      100% { left: 100%; }
+    }
+    
+    .card-hover {
+      transition: all 0.3s ease;
+    }
+    
+    .card-hover:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+    }
+    
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    
+    ::-webkit-scrollbar-track {
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 4px;
+    }
+    
+    ::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 4px;
+    }
+    
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(255, 255, 255, 0.3);
+    }
+    
+    .noise {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      opacity: 0.03;
+      z-index: 1000;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-white min-h-screen">
+  <div class="noise"></div>
+  <div id="root"></div>
+  
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    // ====== DATOS REALES DE LA EMPRESA ======
+    const clientesData = [
+      { id: 1, name: "TEGNA Inc." },
+      { id: 2, name: "Jabil Inc." },
+      { id: 3, name: "The Charles Schwab Corporation" },
+      { id: 4, name: "CenturyLink, Inc." },
+      { id: 5, name: "FS Investment Corporation" },
+      { id: 6, name: "First Trust Nasdaq Oil & Gas ETF" },
+      { id: 7, name: "Vistra Energy Corp." },
+      { id: 8, name: "Instructure, Inc." },
+      { id: 9, name: "Brown & Brown, Inc." },
+      { id: 10, name: "Miller Industries, Inc." },
+      { id: 11, name: "Luna Innovations Incorporated" },
+      { id: 12, name: "Whirlpool Corporation" },
+      { id: 13, name: "MutualFirst Financial Inc." },
+      { id: 14, name: "Tivity Health, Inc." },
+      { id: 15, name: "VEREIT Inc." },
+      { id: 16, name: "Southern Company (The)" },
+      { id: 17, name: "Legacy Reserves LP" },
+      { id: 18, name: "Turkish Investment Fund, Inc. (The)" },
+      { id: 19, name: "Bank of South Carolina Corp." },
+      { id: 20, name: "Western Asset Investment Grade Defined Opportunity Trust Inc." },
+      { id: 21, name: "Douglas Emmett, Inc." },
+      { id: 22, name: "Oil-Dri Corporation Of America" },
+      { id: 23, name: "Imprimis Pharmaceuticals, Inc." },
+      { id: 24, name: "Global Ship Lease, Inc." },
+      { id: 25, name: "Capitol Acquisition Corp. III" },
+      { id: 26, name: "CIRCOR International, Inc." },
+      { id: 27, name: "Ohio Valley Banc Corp." },
+      { id: 28, name: "On Track Innovations Ltd" },
+      { id: 29, name: "CF Corporation" },
+      { id: 30, name: "Arbutus Biopharma Corporation" }
+    ];
+
+    const productosData = [
+      { id: 1, name: "Books", stock_current: 70342, stock_alert: 14002, icon: "📚" },
+      { id: 2, name: "Baby", stock_current: 8867, stock_alert: 1777, icon: "👶" },
+      { id: 3, name: "Home", stock_current: 72104, stock_alert: 35455, icon: "🏠" },
+      { id: 4, name: "Clothing", stock_current: 7069, stock_alert: 1778, icon: "👕" },
+      { id: 5, name: "Garden", stock_current: 71554, stock_alert: 39097, icon: "🌿" },
+      { id: 6, name: "Home Deluxe", stock_current: 77425, stock_alert: 40162, icon: "🏡" },
+      { id: 7, name: "Tools", stock_current: 59439, stock_alert: 23862, icon: "🔧" },
+      { id: 8, name: "Industrial", stock_current: 23183, stock_alert: 14729, icon: "🏭" },
+      { id: 9, name: "Garden Plus", stock_current: 65048, stock_alert: 10614, icon: "🌳" },
+      { id: 10, name: "Outdoors", stock_current: 18109, stock_alert: 5838, icon: "⛺" }
+    ];
+
+    const contratosData = [
+      { id: 1, client_id: 3, product_id: 6, card_limit: 76053, card_current: 71168, card_inactive: 44134 },
+      { id: 2, client_id: 1, product_id: 5, card_limit: 58065, card_current: 30396, card_inactive: 15493 },
+      { id: 3, client_id: 16, product_id: 1, card_limit: 98519, card_current: 77760, card_inactive: 3297 },
+      { id: 4, client_id: 12, product_id: 8, card_limit: 8710, card_current: 719, card_inactive: 584 },
+      { id: 5, client_id: 12, product_id: 3, card_limit: 87582, card_current: 52467, card_inactive: 33126 },
+      { id: 6, client_id: 18, product_id: 6, card_limit: 27024, card_current: 15464, card_inactive: 1568 },
+      { id: 7, client_id: 24, product_id: 6, card_limit: 31752, card_current: 30805, card_inactive: 16263 },
+      { id: 8, client_id: 13, product_id: 3, card_limit: 26412, card_current: 7423, card_inactive: 994 },
+      { id: 9, client_id: 28, product_id: 2, card_limit: 91888, card_current: 53894, card_inactive: 39171 },
+      { id: 10, client_id: 16, product_id: 4, card_limit: 45759, card_current: 45638, card_inactive: 42163 },
+      { id: 11, client_id: 11, product_id: 7, card_limit: 62945, card_current: 36274, card_inactive: 19548 },
+      { id: 12, client_id: 22, product_id: 5, card_limit: 38750, card_current: 31385, card_inactive: 28829 },
+      { id: 29, client_id: 29, product_id: 3, card_limit: 64830, card_current: 34370, card_inactive: 33847 },
+      { id: 30, client_id: 27, product_id: 1, card_limit: 7263, card_current: 6624, card_inactive: 6441 },
+      { id: 31, client_id: 9, product_id: 8, card_limit: 154, card_current: 106, card_inactive: 103 },
+      { id: 32, client_id: 26, product_id: 3, card_limit: 91211, card_current: 55709, card_inactive: 52451 },
+      { id: 33, client_id: 27, product_id: 8, card_limit: 21142, card_current: 2504, card_inactive: 2337 },
+    ];
+
+    // ====== COMPONENTES ======
+    
+    // Componente de Header
+    const Header = ({ currentView, setCurrentView, user }) => (
+      <header className="glass-dark sticky top-0 z-50 px-6 py-4">
+        <div className="max-w-7xl mx-auto flex items-center justify-between">
+          <div className="flex items-center gap-4">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center float">
+              <span className="text-xl">📦</span>
+            </div>
+            <div>
+              <h1 className="text-xl font-bold gradient-text">SmartStock</h1>
+              <p className="text-xs text-slate-400">Control Inteligente de Incentivos</p>
+            </div>
+          </div>
+          
+          <nav className="flex items-center gap-1 bg-slate-900/50 p-1 rounded-xl">
+            {[
+              { id: 'dashboard', label: 'Dashboard', icon: '📊' },
+              { id: 'pedidos', label: 'Nuevo Pedido', icon: '🛒' },
+              { id: 'contratos', label: 'Contratos', icon: '📋' },
+              { id: 'inventario', label: 'Inventario', icon: '📦' },
+            ].map(tab => (
+              <button
+                key={tab.id}
+                onClick={() => setCurrentView(tab.id)}
+                className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                  currentView === tab.id 
+                    ? 'bg-gradient-to-r from-blue-500 to-purple-600 text-white shadow-lg' 
+                    : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                }`}
+              >
+                <span className="mr-2">{tab.icon}</span>
+                {tab.label}
+              </button>
+            ))}
+          </nav>
+          
+          <div className="flex items-center gap-3">
+            <button className="relative p-2 rounded-lg bg-slate-800 hover:bg-slate-700 transition">
+              <span>🔔</span>
+              <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 rounded-full text-[10px] flex items-center justify-center pulse-glow">3</span>
+            </button>
+            <div className="flex items-center gap-2 pl-3 border-l border-slate-700">
+              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-emerald-400 to-cyan-500 flex items-center justify-center text-sm font-bold">
+                {user.charAt(0)}
+              </div>
+              <span className="text-sm font-medium">{user}</span>
+            </div>
+          </div>
+        </div>
+      </header>
+    );
+
+    // Tarjeta de KPI
+    const KPICard = ({ title, value, subtitle, icon, trend, color = 'blue' }) => {
+      const gradients = {
+        blue: 'from-blue-500 to-cyan-400',
+        purple: 'from-purple-500 to-pink-400',
+        emerald: 'from-emerald-500 to-teal-400',
+        red: 'from-red-500 to-orange-400',
+        amber: 'from-amber-500 to-yellow-400'
+      };
+      
+      return (
+        <div className="glass rounded-2xl p-6 card-hover">
+          <div className="flex items-start justify-between mb-4">
+            <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${gradients[color]} flex items-center justify-center text-2xl shadow-lg`}>
+              {icon}
+            </div>
+            {trend && (
+              <span className={`text-sm font-medium px-2 py-1 rounded-lg ${
+                trend > 0 ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'
+              }`}>
+                {trend > 0 ? '↑' : '↓'} {Math.abs(trend)}%
+              </span>
+            )}
+          </div>
+          <h3 className="text-slate-400 text-sm font-medium mb-1">{title}</h3>
+          <p className="text-3xl font-bold mb-1 mono">{value}</p>
+          <p className="text-slate-500 text-sm">{subtitle}</p>
+        </div>
+      );
+    };
+
+    // Barra de progreso de inventario
+    const InventoryBar = ({ product, stock, alert, icon }) => {
+      const percentage = Math.min((stock / (stock + alert)) * 100, 100);
+      const ratio = stock / alert;
+      
+      let status, statusColor, barColor;
+      if (ratio <= 0.5) {
+        status = 'CRÍTICO';
+        statusColor = 'text-red-400';
+        barColor = 'bg-gradient-to-r from-red-600 to-red-400';
+      } else if (ratio <= 1) {
+        status = 'BAJO';
+        statusColor = 'text-amber-400';
+        barColor = 'bg-gradient-to-r from-amber-600 to-amber-400';
+      } else if (ratio <= 2) {
+        status = 'NORMAL';
+        statusColor = 'text-blue-400';
+        barColor = 'bg-gradient-to-r from-blue-600 to-blue-400';
+      } else {
+        status = 'ÓPTIMO';
+        statusColor = 'text-emerald-400';
+        barColor = 'bg-gradient-to-r from-emerald-600 to-emerald-400';
+      }
+      
+      return (
+        <div className="glass rounded-xl p-4 card-hover">
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-3">
+              <span className="text-2xl">{icon}</span>
+              <div>
+                <h4 className="font-semibold">{product}</h4>
+                <p className="text-xs text-slate-400">Alerta: {alert.toLocaleString()}</p>
+              </div>
+            </div>
+            <div className="text-right">
+              <p className={`text-sm font-bold ${statusColor}`}>{status}</p>
+              <p className="mono text-lg font-bold">{stock.toLocaleString()}</p>
+            </div>
+          </div>
+          <div className="h-2 bg-slate-800 rounded-full overflow-hidden progress-bar">
+            <div 
+              className={`h-full ${barColor} rounded-full transition-all duration-1000`}
+              style={{ width: `${Math.min(percentage, 100)}%` }}
+            />
+          </div>
+        </div>
+      );
+    };
+
+    // Vista de Dashboard
+    const DashboardView = () => {
+      const totalTarjetas = contratosData.reduce((sum, c) => sum + c.card_current, 0);
+      const totalInactivas = contratosData.reduce((sum, c) => sum + c.card_inactive, 0);
+      const totalEnUso = totalTarjetas - totalInactivas;
+      const contratosProblematicos = contratosData.filter(c => (c.card_inactive / c.card_current) > 0.5).length;
+      
+      return (
+        <div className="space-y-6 slide-in">
+          {/* Alertas Activas */}
+          <div className="glass rounded-2xl p-4 border-l-4 border-amber-500 bg-amber-500/5">
+            <div className="flex items-center gap-3">
+              <span className="text-2xl">⚠️</span>
+              <div>
+                <h3 className="font-semibold text-amber-400">Alerta de Sistema</h3>
+                <p className="text-sm text-slate-300">
+                  Se detectaron <span className="font-bold text-white">{contratosProblematicos} contratos</span> con más del 50% de tarjetas inactivas. 
+                  Esto representa un desperdicio estimado de <span className="font-bold text-amber-400">${(totalInactivas * 50).toLocaleString()} MXN</span>.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* KPIs */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <KPICard 
+              title="Tarjetas en Circulación" 
+              value={totalTarjetas.toLocaleString()}
+              subtitle="Total emitidas"
+              icon="💳"
+              color="blue"
+            />
+            <KPICard 
+              title="Tarjetas Activas" 
+              value={totalEnUso.toLocaleString()}
+              subtitle={`${((totalEnUso/totalTarjetas)*100).toFixed(1)}% del total`}
+              icon="✅"
+              trend={2.5}
+              color="emerald"
+            />
+            <KPICard 
+              title="Stock Muerto" 
+              value={totalInactivas.toLocaleString()}
+              subtitle={`${((totalInactivas/totalTarjetas)*100).toFixed(1)}% sin usar`}
+              icon="📦"
+              trend={-8.3}
+              color="red"
+            />
+            <KPICard 
+              title="Contratos Problemáticos" 
+              value={contratosProblematicos}
+              subtitle={`de ${contratosData.length} totales`}
+              icon="⚠️"
+              color="amber"
+            />
+          </div>
+
+          {/* Inventario y Contratos */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Inventario */}
+            <div className="glass rounded-2xl p-6">
+              <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
+                <span>📦</span> Estado del Inventario
+              </h2>
+              <div className="space-y-3">
+                {productosData.slice(0, 6).map(p => (
+                  <InventoryBar 
+                    key={p.id}
+                    product={p.name}
+                    stock={p.stock_current}
+                    alert={p.stock_alert}
+                    icon={p.icon}
+                  />
+                ))}
+              </div>
+            </div>
+
+            {/* Top Acaparadores */}
+            <div className="glass rounded-2xl p-6">
+              <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
+                <span>🚨</span> Top Casos de Acaparamiento
+              </h2>
+              <div className="space-y-3">
+                {contratosData
+                  .map(c => ({
+                    ...c,
+                    cliente: clientesData.find(cl => cl.id === c.client_id)?.name || 'Desconocido',
+                    producto: productosData.find(p => p.id === c.product_id)?.name || 'Desconocido',
+                    porcentajeInactivas: ((c.card_inactive / c.card_current) * 100).toFixed(1)
+                  }))
+                  .sort((a, b) => b.porcentajeInactivas - a.porcentajeInactivas)
+                  .slice(0, 5)
+                  .map((c, i) => (
+                    <div key={c.id} className="glass rounded-xl p-4 border-l-4 border-red-500">
+                      <div className="flex items-start justify-between">
+                        <div>
+                          <p className="font-semibold text-sm">{c.cliente.slice(0, 30)}...</p>
+                          <p className="text-xs text-slate-400">{c.producto}</p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-red-400 font-bold">{c.porcentajeInactivas}%</p>
+                          <p className="text-xs text-slate-400">inactivas</p>
+                        </div>
+                      </div>
+                      <div className="mt-2 flex gap-4 text-xs">
+                        <span className="text-slate-400">Total: <span className="text-white font-medium">{c.card_current.toLocaleString()}</span></span>
+                        <span className="text-slate-400">Sin usar: <span className="text-red-400 font-medium">{c.card_inactive.toLocaleString()}</span></span>
+                        <span className="text-slate-400">Puede pedir: <span className="text-emerald-400 font-medium">{(c.card_current - c.card_inactive).toLocaleString()}</span></span>
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    // Vista de Nuevo Pedido (LA MÁS IMPORTANTE)
+    const NuevoPedidoView = () => {
+      const [selectedClient, setSelectedClient] = useState(null);
+      const [selectedProduct, setSelectedProduct] = useState(null);
+      const [cantidad, setCantidad] = useState('');
+      const [resultado, setResultado] = useState(null);
+      const [processing, setProcessing] = useState(false);
+
+      const contrato = selectedClient && selectedProduct 
+        ? contratosData.find(c => c.client_id === selectedClient && c.product_id === selectedProduct)
+        : null;
+
+      const validarPedido = () => {
+        if (!contrato || !cantidad) return;
+        
+        setProcessing(true);
+        
+        setTimeout(() => {
+          const tarjetasEnUso = contrato.card_current - contrato.card_inactive;
+          const espacioContrato = contrato.card_limit - contrato.card_current;
+          const maximoReglaOro = tarjetasEnUso;
+          const maximoAutorizable = Math.min(maximoReglaOro, espacioContrato);
+          const producto = productosData.find(p => p.id === selectedProduct);
+          const stockDisponible = producto?.stock_current || 0;
+          
+          const cantidadNum = parseInt(cantidad);
+          
+          let status, mensaje, cantidadAprobada;
+          
+          if (cantidadNum > stockDisponible) {
+            status = 'stock_insuficiente';
+            mensaje = `No hay suficiente stock. Disponible: ${stockDisponible.toLocaleString()}`;
+            cantidadAprobada = Math.min(cantidadNum, stockDisponible, maximoAutorizable);
+          } else if (cantidadNum > maximoAutorizable) {
+            status = 'regla_oro';
+            mensaje = `La Regla de Oro limita tu pedido. Tienes ${contrato.card_inactive.toLocaleString()} tarjetas sin usar (${((contrato.card_inactive/contrato.card_current)*100).toFixed(1)}%).`;
+            cantidadAprobada = maximoAutorizable;
+          } else if (cantidadNum > espacioContrato) {
+            status = 'limite_contrato';
+            mensaje = `Excedes tu límite de contrato. Espacio disponible: ${espacioContrato.toLocaleString()}`;
+            cantidadAprobada = espacioContrato;
+          } else {
+            status = 'aprobado';
+            mensaje = '¡Pedido aprobado! Se procesará inmediatamente.';
+            cantidadAprobada = cantidadNum;
+          }
+          
+          setResultado({
+            status,
+            mensaje,
+            cantidadSolicitada: cantidadNum,
+            cantidadAprobada,
+            tarjetasEnUso,
+            tarjetasInactivas: contrato.card_inactive,
+            maximoAutorizable,
+            espacioContrato,
+            stockDisponible
+          });
+          
+          setProcessing(false);
+        }, 1500);
+      };
+
+      return (
+        <div className="max-w-4xl mx-auto space-y-6 slide-in">
+          <div className="text-center mb-8">
+            <h1 className="text-3xl font-bold gradient-text mb-2">Solicitar Nuevo Pedido</h1>
+            <p className="text-slate-400">Sistema de validación inteligente con Regla de Oro</p>
+          </div>
+
+          <div className="glass rounded-2xl p-8">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+              {/* Selector de Cliente */}
+              <div>
+                <label className="block text-sm font-medium text-slate-300 mb-2">Cliente</label>
+                <select 
+                  value={selectedClient || ''}
+                  onChange={(e) => {
+                    setSelectedClient(parseInt(e.target.value));
+                    setResultado(null);
+                  }}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="">Seleccionar cliente...</option>
+                  {clientesData.map(c => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Selector de Producto */}
+              <div>
+                <label className="block text-sm font-medium text-slate-300 mb-2">Tipo de Tarjeta</label>
+                <select 
+                  value={selectedProduct || ''}
+                  onChange={(e) => {
+                    setSelectedProduct(parseInt(e.target.value));
+                    setResultado(null);
+                  }}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="">Seleccionar producto...</option>
+                  {productosData.map(p => (
+                    <option key={p.id} value={p.id}>{p.icon} {p.name}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Info del Contrato */}
+            {contrato && (
+              <div className="glass rounded-xl p-5 mb-6 border border-slate-700">
+                <h3 className="font-semibold mb-4 flex items-center gap-2">
+                  <span>📋</span> Información del Contrato
+                </h3>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  <div className="text-center p-3 bg-slate-800/50 rounded-lg">
+                    <p className="text-xs text-slate-400 mb-1">Límite Contrato</p>
+                    <p className="text-xl font-bold text-blue-400 mono">{contrato.card_limit.toLocaleString()}</p>
+                  </div>
+                  <div className="text-center p-3 bg-slate-800/50 rounded-lg">
+                    <p className="text-xs text-slate-400 mb-1">Tarjetas Actuales</p>
+                    <p className="text-xl font-bold mono">{contrato.card_current.toLocaleString()}</p>
+                  </div>
+                  <div className="text-center p-3 bg-slate-800/50 rounded-lg">
+                    <p className="text-xs text-slate-400 mb-1">Sin Usar</p>
+                    <p className="text-xl font-bold text-red-400 mono">{contrato.card_inactive.toLocaleString()}</p>
+                    <p className="text-xs text-red-400">({((contrato.card_inactive/contrato.card_current)*100).toFixed(1)}%)</p>
+                  </div>
+                  <div className="text-center p-3 bg-emerald-500/10 rounded-lg border border-emerald-500/30">
+                    <p className="text-xs text-slate-400 mb-1">En Uso (Activas)</p>
+                    <p className="text-xl font-bold text-emerald-400 mono">{(contrato.card_current - contrato.card_inactive).toLocaleString()}</p>
+                  </div>
+                </div>
+                
+                {/* Regla de Oro */}
+                <div className="mt-4 p-4 bg-gradient-to-r from-amber-500/10 to-orange-500/10 rounded-xl border border-amber-500/30">
+                  <div className="flex items-start gap-3">
+                    <span className="text-2xl">⚖️</span>
+                    <div>
+                      <h4 className="font-semibold text-amber-400">Regla de Oro Activa</h4>
+                      <p className="text-sm text-slate-300 mt-1">
+                        Como tienes <span className="font-bold text-red-400">{contrato.card_inactive.toLocaleString()}</span> tarjetas sin usar, 
+                        el máximo que puedes solicitar es igual a tus tarjetas activas: 
+                        <span className="font-bold text-emerald-400 ml-1">{(contrato.card_current - contrato.card_inactive).toLocaleString()}</span>
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Cantidad y Botón */}
+            <div className="flex gap-4 items-end">
+              <div className="flex-1">
+                <label className="block text-sm font-medium text-slate-300 mb-2">Cantidad a Solicitar</label>
+                <input 
+                  type="number"
+                  value={cantidad}
+                  onChange={(e) => {
+                    setCantidad(e.target.value);
+                    setResultado(null);
+                  }}
+                  placeholder="Ej: 500"
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-2xl font-bold mono focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+              <button 
+                onClick={validarPedido}
+                disabled={!contrato || !cantidad || processing}
+                className={`px-8 py-3 rounded-xl font-semibold text-lg transition-all ${
+                  !contrato || !cantidad || processing
+                    ? 'bg-slate-700 text-slate-400 cursor-not-allowed'
+                    : 'bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700 shadow-lg hover:shadow-xl'
+                }`}
+              >
+                {processing ? (
+                  <span className="flex items-center gap-2">
+                    <svg className="animate-spin h-5 w-5" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none"/>
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"/>
+                    </svg>
+                    Validando...
+                  </span>
+                ) : 'Validar Pedido'}
+              </button>
+            </div>
+          </div>
+
+          {/* Resultado */}
+          {resultado && (
+            <div className={`glass rounded-2xl p-6 slide-in ${
+              resultado.status === 'aprobado' 
+                ? 'border-2 border-emerald-500 bg-emerald-500/5' 
+                : 'border-2 border-amber-500 bg-amber-500/5'
+            }`}>
+              <div className="flex items-start gap-4">
+                <div className={`w-16 h-16 rounded-2xl flex items-center justify-center text-3xl ${
+                  resultado.status === 'aprobado' 
+                    ? 'bg-emerald-500/20' 
+                    : 'bg-amber-500/20'
+                }`}>
+                  {resultado.status === 'aprobado' ? '✅' : '⚠️'}
+                </div>
+                <div className="flex-1">
+                  <h3 className={`text-xl font-bold mb-2 ${
+                    resultado.status === 'aprobado' ? 'text-emerald-400' : 'text-amber-400'
+                  }`}>
+                    {resultado.status === 'aprobado' ? 'Pedido Aprobado' : 'Pedido Requiere Ajuste'}
+                  </h3>
+                  <p className="text-slate-300 mb-4">{resultado.mensaje}</p>
+                  
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                    <div className="bg-slate-800/50 rounded-lg p-3 text-center">
+                      <p className="text-xs text-slate-400">Solicitado</p>
+                      <p className="text-lg font-bold mono">{resultado.cantidadSolicitada.toLocaleString()}</p>
+                    </div>
+                    <div className={`rounded-lg p-3 text-center ${
+                      resultado.cantidadAprobada === resultado.cantidadSolicitada 
+                        ? 'bg-emerald-500/20' 
+                        : 'bg-amber-500/20'
+                    }`}>
+                      <p className="text-xs text-slate-400">Aprobado</p>
+                      <p className={`text-lg font-bold mono ${
+                        resultado.cantidadAprobada === resultado.cantidadSolicitada 
+                          ? 'text-emerald-400' 
+                          : 'text-amber-400'
+                      }`}>{resultado.cantidadAprobada.toLocaleString()}</p>
+                    </div>
+                    <div className="bg-slate-800/50 rounded-lg p-3 text-center">
+                      <p className="text-xs text-slate-400">Máx. Regla Oro</p>
+                      <p className="text-lg font-bold mono text-blue-400">{resultado.maximoAutorizable.toLocaleString()}</p>
+                    </div>
+                    <div className="bg-slate-800/50 rounded-lg p-3 text-center">
+                      <p className="text-xs text-slate-400">Stock Disponible</p>
+                      <p className="text-lg font-bold mono">{resultado.stockDisponible.toLocaleString()}</p>
+                    </div>
+                  </div>
+
+                  {resultado.status === 'aprobado' && (
+                    <button className="mt-4 w-full py-3 bg-gradient-to-r from-emerald-500 to-teal-500 rounded-xl font-semibold hover:from-emerald-600 hover:to-teal-600 transition-all shadow-lg">
+                      Confirmar y Procesar Pedido
+                    </button>
+                  )}
+                  
+                  {resultado.status !== 'aprobado' && resultado.cantidadAprobada > 0 && (
+                    <button className="mt-4 w-full py-3 bg-gradient-to-r from-amber-500 to-orange-500 rounded-xl font-semibold hover:from-amber-600 hover:to-orange-600 transition-all shadow-lg">
+                      Aceptar {resultado.cantidadAprobada.toLocaleString()} tarjetas disponibles
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    };
+
+    // Vista de Contratos
+    const ContratosView = () => {
+      const [filtro, setFiltro] = useState('todos');
+      
+      const contratosCompletos = contratosData.map(c => ({
+        ...c,
+        cliente: clientesData.find(cl => cl.id === c.client_id)?.name || 'Desconocido',
+        producto: productosData.find(p => p.id === c.product_id) || { name: 'Desconocido', icon: '📦' },
+        porcentajeInactivas: ((c.card_inactive / c.card_current) * 100),
+        tarjetasEnUso: c.card_current - c.card_inactive
+      })).sort((a, b) => b.porcentajeInactivas - a.porcentajeInactivas);
+      
+      const contratosFiltrados = filtro === 'todos' 
+        ? contratosCompletos 
+        : filtro === 'problematicos' 
+          ? contratosCompletos.filter(c => c.porcentajeInactivas > 50)
+          : contratosCompletos.filter(c => c.porcentajeInactivas <= 50);
+
+      return (
+        <div className="space-y-6 slide-in">
+          <div className="flex items-center justify-between">
+            <h1 className="text-2xl font-bold">Gestión de Contratos</h1>
+            <div className="flex gap-2">
+              {[
+                { id: 'todos', label: 'Todos' },
+                { id: 'problematicos', label: '🔴 Problemáticos' },
+                { id: 'saludables', label: '✅ Saludables' },
+              ].map(f => (
+                <button
+                  key={f.id}
+                  onClick={() => setFiltro(f.id)}
+                  className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                    filtro === f.id 
+                      ? 'bg-blue-500 text-white' 
+                      : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="glass rounded-2xl overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead className="bg-slate-800/50">
+                  <tr>
+                    <th className="text-left px-6 py-4 text-sm font-semibold text-slate-300">Cliente</th>
+                    <th className="text-left px-6 py-4 text-sm font-semibold text-slate-300">Producto</th>
+                    <th className="text-right px-6 py-4 text-sm font-semibold text-slate-300">Límite</th>
+                    <th className="text-right px-6 py-4 text-sm font-semibold text-slate-300">Actuales</th>
+                    <th className="text-right px-6 py-4 text-sm font-semibold text-slate-300">Inactivas</th>
+                    <th className="text-right px-6 py-4 text-sm font-semibold text-slate-300">% Inactivas</th>
+                    <th className="text-right px-6 py-4 text-sm font-semibold text-slate-300">Máx. Pedido</th>
+                    <th className="text-center px-6 py-4 text-sm font-semibold text-slate-300">Estado</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800">
+                  {contratosFiltrados.map(c => (
+                    <tr key={c.id} className="hover:bg-slate-800/30 transition">
+                      <td className="px-6 py-4">
+                        <p className="font-medium text-sm">{c.cliente.slice(0, 25)}...</p>
+                      </td>
+                      <td className="px-6 py-4">
+                        <span className="flex items-center gap-2">
+                          <span>{c.producto.icon}</span>
+                          <span className="text-sm">{c.producto.name}</span>
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 text-right mono text-sm">{c.card_limit.toLocaleString()}</td>
+                      <td className="px-6 py-4 text-right mono text-sm">{c.card_current.toLocaleString()}</td>
+                      <td className="px-6 py-4 text-right mono text-sm text-red-400">{c.card_inactive.toLocaleString()}</td>
+                      <td className="px-6 py-4 text-right">
+                        <span className={`px-2 py-1 rounded text-xs font-bold ${
+                          c.porcentajeInactivas > 70 ? 'bg-red-500/20 text-red-400' :
+                          c.porcentajeInactivas > 50 ? 'bg-amber-500/20 text-amber-400' :
+                          'bg-emerald-500/20 text-emerald-400'
+                        }`}>
+                          {c.porcentajeInactivas.toFixed(1)}%
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 text-right mono text-sm text-emerald-400 font-bold">
+                        {c.tarjetasEnUso.toLocaleString()}
+                      </td>
+                      <td className="px-6 py-4 text-center">
+                        {c.porcentajeInactivas > 50 ? (
+                          <span className="text-red-400">🔴</span>
+                        ) : c.porcentajeInactivas > 20 ? (
+                          <span className="text-amber-400">🟡</span>
+                        ) : (
+                          <span className="text-emerald-400">🟢</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    // Vista de Inventario
+    const InventarioView = () => (
+      <div className="space-y-6 slide-in">
+        <div className="flex items-center justify-between">
+          <h1 className="text-2xl font-bold">Control de Inventario</h1>
+          <button className="px-4 py-2 bg-gradient-to-r from-blue-500 to-purple-600 rounded-lg font-medium hover:from-blue-600 hover:to-purple-700 transition-all">
+            + Registrar Entrada
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {productosData.map(p => {
+            const ratio = p.stock_current / p.stock_alert;
+            const porcentaje = Math.min((p.stock_current / (p.stock_current + p.stock_alert)) * 100, 100);
+            
+            let status, statusColor, borderColor;
+            if (ratio <= 0.5) {
+              status = 'CRÍTICO';
+              statusColor = 'text-red-400';
+              borderColor = 'border-red-500';
+            } else if (ratio <= 1) {
+              status = 'BAJO';
+              statusColor = 'text-amber-400';
+              borderColor = 'border-amber-500';
+            } else if (ratio <= 2) {
+              status = 'NORMAL';
+              statusColor = 'text-blue-400';
+              borderColor = 'border-blue-500';
+            } else {
+              status = 'ÓPTIMO';
+              statusColor = 'text-emerald-400';
+              borderColor = 'border-emerald-500';
+            }
+            
+            return (
+              <div key={p.id} className={`glass rounded-2xl p-6 card-hover border-l-4 ${borderColor}`}>
+                <div className="flex items-start justify-between mb-4">
+                  <div className="flex items-center gap-3">
+                    <span className="text-4xl">{p.icon}</span>
+                    <div>
+                      <h3 className="font-bold text-lg">{p.name}</h3>
+                      <p className={`text-sm font-semibold ${statusColor}`}>{status}</p>
+                    </div>
+                  </div>
+                </div>
+                
+                <div className="space-y-3">
+                  <div className="flex justify-between text-sm">
+                    <span className="text-slate-400">Stock Actual</span>
+                    <span className="mono font-bold text-xl">{p.stock_current.toLocaleString()}</span>
+                  </div>
+                  <div className="flex justify-between text-sm">
+                    <span className="text-slate-400">Nivel de Alerta</span>
+                    <span className="mono text-amber-400">{p.stock_alert.toLocaleString()}</span>
+                  </div>
+                  <div className="h-3 bg-slate-800 rounded-full overflow-hidden">
+                    <div 
+                      className={`h-full rounded-full transition-all duration-1000 ${
+                        ratio <= 0.5 ? 'bg-gradient-to-r from-red-600 to-red-400' :
+                        ratio <= 1 ? 'bg-gradient-to-r from-amber-600 to-amber-400' :
+                        ratio <= 2 ? 'bg-gradient-to-r from-blue-600 to-blue-400' :
+                        'bg-gradient-to-r from-emerald-600 to-emerald-400'
+                      }`}
+                      style={{ width: `${porcentaje}%` }}
+                    />
+                  </div>
+                  <div className="flex justify-between text-xs text-slate-500">
+                    <span>0</span>
+                    <span>Ratio: {ratio.toFixed(1)}x</span>
+                    <span>Alerta</span>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+
+    // Aplicación Principal
+    const App = () => {
+      const [currentView, setCurrentView] = useState('dashboard');
+      const [user] = useState('Roberto');
+
+      return (
+        <div className="min-h-screen">
+          <Header currentView={currentView} setCurrentView={setCurrentView} user={user} />
+          
+          <main className="max-w-7xl mx-auto px-6 py-8">
+            {currentView === 'dashboard' && <DashboardView />}
+            {currentView === 'pedidos' && <NuevoPedidoView />}
+            {currentView === 'contratos' && <ContratosView />}
+            {currentView === 'inventario' && <InventarioView />}
+          </main>
+          
+          <footer className="glass-dark mt-12 py-6 text-center text-slate-500 text-sm">
+            <p>SmartStock v1.0 — Control Inteligente de Incentivos Corporativos</p>
+            <p className="mt-1">Desarrollado para Hackathon 2024</p>
+          </footer>
+        </div>
+      );
+    };
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>

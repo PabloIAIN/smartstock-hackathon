@@ -1,0 +1,38 @@
+# SmartStock - Archivos a ignorar en Git
+# ========================================
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+ENV/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Variables de entorno
+.env
+.env.local
+
+# Dependencias de Node (si se usan)
+node_modules/
+
+# Archivos temporales
+*.tmp
+*.bak
