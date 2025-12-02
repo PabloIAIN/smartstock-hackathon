@@ -8,6 +8,7 @@
   <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
   <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
   <style>
     * { font-family: 'Outfit', sans-serif; }
@@ -15,35 +16,88 @@
     .glass { background: rgba(255,255,255,0.03); backdrop-filter: blur(20px); border: 1px solid rgba(255,255,255,0.08); }
     .glass-dark { background: rgba(0,0,0,0.4); backdrop-filter: blur(20px); border: 1px solid rgba(255,255,255,0.05); }
     .gradient-text { background: linear-gradient(135deg, #60a5fa, #a78bfa, #f472b6); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
-    .card-hover { transition: all 0.3s ease; }
-    .card-hover:hover { transform: translateY(-4px); box-shadow: 0 20px 40px rgba(0,0,0,0.3); }
-    .slide-in { animation: slideIn 0.4s ease-out; }
-    @keyframes slideIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
-    .loader { border: 3px solid rgba(255,255,255,0.1); border-top: 3px solid #60a5fa; border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; }
+    .gradient-bg { background: linear-gradient(135deg, #1e3a8a, #312e81, #4c1d95); }
+    .card-hover { transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+    .card-hover:hover { transform: translateY(-4px) scale(1.02); box-shadow: 0 25px 50px rgba(0,0,0,0.4); }
+    .slide-in { animation: slideIn 0.5s cubic-bezier(0.4, 0, 0.2, 1); }
+    .slide-up { animation: slideUp 0.4s cubic-bezier(0.4, 0, 0.2, 1); }
+    .fade-in { animation: fadeIn 0.3s ease-out; }
+    .pulse-slow { animation: pulse 3s infinite; }
+    .float { animation: float 6s ease-in-out infinite; }
+    @keyframes slideIn { from { opacity: 0; transform: translateX(-20px); } to { opacity: 1; transform: translateX(0); } }
+    @keyframes slideUp { from { opacity: 0; transform: translateY(30px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
+    @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+    .loader { border: 3px solid rgba(255,255,255,0.1); border-top: 3px solid #60a5fa; border-radius: 50%; width: 40px; height: 40px; animation: spin 0.8s linear infinite; }
     @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    .toast-enter { animation: toastEnter 0.4s cubic-bezier(0.4, 0, 0.2, 1); }
+    .toast-exit { animation: toastExit 0.3s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+    @keyframes toastEnter { from { opacity: 0; transform: translateX(100px); } to { opacity: 1; transform: translateX(0); } }
+    @keyframes toastExit { from { opacity: 1; transform: translateX(0); } to { opacity: 0; transform: translateX(100px); } }
+    .input-focus { transition: all 0.2s; }
+    .input-focus:focus { box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.3); }
+    .btn-primary { background: linear-gradient(135deg, #3b82f6, #8b5cf6); transition: all 0.3s; }
+    .btn-primary:hover { background: linear-gradient(135deg, #2563eb, #7c3aed); transform: translateY(-2px); box-shadow: 0 10px 30px rgba(59, 130, 246, 0.3); }
+    .btn-success { background: linear-gradient(135deg, #10b981, #14b8a6); }
+    .btn-success:hover { background: linear-gradient(135deg, #059669, #0d9488); }
     ::-webkit-scrollbar { width: 8px; }
     ::-webkit-scrollbar-track { background: rgba(255,255,255,0.05); }
     ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.3); }
+    .chart-container { position: relative; height: 200px; }
   </style>
 </head>
 <body class="bg-slate-950 text-white min-h-screen">
   <div id="root"></div>
   
   <script type="text/babel">
-    const { useState, useEffect } = React;
+    const { useState, useEffect, useRef, createContext, useContext } = React;
     const API_URL = 'http://localhost:5000';
+
+    // ====== CONTEXTO DE NOTIFICACIONES ======
+    const ToastContext = createContext();
+    
+    const ToastProvider = ({ children }) => {
+      const [toasts, setToasts] = useState([]);
+      
+      const addToast = (message, type = 'success') => {
+        const id = Date.now();
+        setToasts(prev => [...prev, { id, message, type }]);
+        setTimeout(() => removeToast(id), 4000);
+      };
+      
+      const removeToast = (id) => {
+        setToasts(prev => prev.map(t => t.id === id ? { ...t, exiting: true } : t));
+        setTimeout(() => setToasts(prev => prev.filter(t => t.id !== id)), 300);
+      };
+      
+      return (
+        <ToastContext.Provider value={{ addToast }}>
+          {children}
+          <div className="fixed top-4 right-4 z-50 space-y-2">
+            {toasts.map(t => (
+              <div key={t.id} onClick={() => removeToast(t.id)}
+                className={`${t.exiting ? 'toast-exit' : 'toast-enter'} px-5 py-3 rounded-xl shadow-2xl cursor-pointer flex items-center gap-3 ${
+                  t.type === 'success' ? 'bg-emerald-500' : t.type === 'error' ? 'bg-red-500' : 'bg-blue-500'
+                }`}>
+                <span className="text-xl">{t.type === 'success' ? '✅' : t.type === 'error' ? '❌' : 'ℹ️'}</span>
+                <span className="font-medium">{t.message}</span>
+              </div>
+            ))}
+          </div>
+        </ToastContext.Provider>
+      );
+    };
+    
+    const useToast = () => useContext(ToastContext);
 
     // ====== API ======
     const api = {
-      get: async (endpoint) => {
-        const r = await fetch(`${API_URL}${endpoint}`);
-        return r.json();
-      },
+      get: async (endpoint) => { const r = await fetch(`${API_URL}${endpoint}`); return r.json(); },
       post: async (endpoint, data) => {
         const r = await fetch(`${API_URL}${endpoint}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(data)
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
         });
         return r.json();
       }
@@ -57,34 +111,175 @@
       </div>
     );
 
-    const Error = ({ msg, onRetry }) => (
-      <div className="glass rounded-2xl p-8 text-center">
-        <div className="text-5xl mb-4">⚠️</div>
-        <h3 className="text-xl font-bold text-red-400 mb-2">Error de Conexión</h3>
-        <p className="text-slate-400 mb-2">{msg}</p>
-        <p className="text-slate-500 text-sm mb-4">Asegúrate que el servidor esté corriendo: <code className="bg-slate-800 px-2 py-1 rounded">python app.py</code></p>
-        {onRetry && <button onClick={onRetry} className="px-6 py-2 bg-blue-500 hover:bg-blue-600 rounded-lg">Reintentar</button>}
+    const SearchInput = ({ value, onChange, placeholder }) => (
+      <div className="relative">
+        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">🔍</span>
+        <input type="text" value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder}
+          className="w-full bg-slate-800/50 border border-slate-700 rounded-xl pl-10 pr-4 py-2 text-sm input-focus focus:outline-none focus:border-blue-500" />
       </div>
     );
 
-    const KPI = ({ title, value, sub, icon, color = 'blue' }) => {
+    const KPI = ({ title, value, sub, icon, color = 'blue', trend }) => {
       const colors = { blue: 'from-blue-500 to-cyan-400', purple: 'from-purple-500 to-pink-400', emerald: 'from-emerald-500 to-teal-400', red: 'from-red-500 to-orange-400', amber: 'from-amber-500 to-yellow-400' };
       return (
-        <div className="glass rounded-2xl p-5 card-hover">
-          <div className={`w-11 h-11 rounded-xl bg-gradient-to-br ${colors[color]} flex items-center justify-center text-xl mb-3`}>{icon}</div>
+        <div className="glass rounded-2xl p-5 card-hover relative overflow-hidden">
+          <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-white/5 to-transparent rounded-full -translate-y-1/2 translate-x-1/2"></div>
+          <div className={`w-11 h-11 rounded-xl bg-gradient-to-br ${colors[color]} flex items-center justify-center text-xl mb-3 shadow-lg`}>{icon}</div>
           <p className="text-slate-400 text-sm">{title}</p>
           <p className="text-2xl font-bold mono">{value}</p>
-          <p className="text-slate-500 text-xs">{sub}</p>
+          <div className="flex items-center justify-between">
+            <p className="text-slate-500 text-xs">{sub}</p>
+            {trend && <span className={`text-xs px-2 py-0.5 rounded ${trend > 0 ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'}`}>{trend > 0 ? '↑' : '↓'} {Math.abs(trend)}%</span>}
+          </div>
+        </div>
+      );
+    };
+
+    // ====== GRÁFICAS ======
+    const PieChart = ({ data, title }) => {
+      const canvasRef = useRef(null);
+      const chartRef = useRef(null);
+      
+      useEffect(() => {
+        if (chartRef.current) chartRef.current.destroy();
+        const ctx = canvasRef.current.getContext('2d');
+        chartRef.current = new Chart(ctx, {
+          type: 'doughnut',
+          data: {
+            labels: data.labels,
+            datasets: [{ data: data.values, backgroundColor: data.colors, borderWidth: 0 }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { position: 'bottom', labels: { color: '#94a3b8', padding: 15, font: { size: 11 } } }
+            },
+            cutout: '65%'
+          }
+        });
+        return () => { if (chartRef.current) chartRef.current.destroy(); };
+      }, [data]);
+      
+      return (
+        <div className="glass rounded-2xl p-5">
+          <h3 className="font-semibold mb-4">{title}</h3>
+          <div className="chart-container"><canvas ref={canvasRef}></canvas></div>
+        </div>
+      );
+    };
+
+    const BarChart = ({ data, title }) => {
+      const canvasRef = useRef(null);
+      const chartRef = useRef(null);
+      
+      useEffect(() => {
+        if (chartRef.current) chartRef.current.destroy();
+        const ctx = canvasRef.current.getContext('2d');
+        chartRef.current = new Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels: data.labels,
+            datasets: [{ label: data.label, data: data.values, backgroundColor: 'rgba(96, 165, 250, 0.7)', borderRadius: 6 }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#64748b' } },
+              x: { grid: { display: false }, ticks: { color: '#64748b', font: { size: 10 } } }
+            }
+          }
+        });
+        return () => { if (chartRef.current) chartRef.current.destroy(); };
+      }, [data]);
+      
+      return (
+        <div className="glass rounded-2xl p-5">
+          <h3 className="font-semibold mb-4">{title}</h3>
+          <div className="chart-container"><canvas ref={canvasRef}></canvas></div>
+        </div>
+      );
+    };
+
+    // ====== LOGIN ======
+    const Login = ({ onLogin }) => {
+      const [user, setUser] = useState('');
+      const [pass, setPass] = useState('');
+      const [error, setError] = useState('');
+      const [loading, setLoading] = useState(false);
+
+      const handleLogin = (e) => {
+        e.preventDefault();
+        setLoading(true);
+        setError('');
+        
+        setTimeout(() => {
+          if ((user === 'admin' && pass === 'admin') || (user === 'roberto' && pass === '1234') || (user === 'demo' && pass === 'demo')) {
+            onLogin(user === 'admin' ? 'Administrador' : user === 'roberto' ? 'Roberto García' : 'Usuario Demo');
+          } else {
+            setError('Credenciales incorrectas');
+          }
+          setLoading(false);
+        }, 800);
+      };
+
+      return (
+        <div className="min-h-screen flex items-center justify-center gradient-bg p-4">
+          <div className="absolute inset-0 overflow-hidden">
+            <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-blue-500/20 rounded-full blur-3xl"></div>
+            <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-purple-500/20 rounded-full blur-3xl"></div>
+          </div>
+          
+          <div className="glass rounded-3xl p-8 w-full max-w-md relative slide-up">
+            <div className="text-center mb-8">
+              <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-3xl mx-auto mb-4 float shadow-xl">📦</div>
+              <h1 className="text-3xl font-bold gradient-text">SmartStock</h1>
+              <p className="text-slate-400 mt-1">Control Inteligente de Incentivos</p>
+            </div>
+            
+            <form onSubmit={handleLogin} className="space-y-4">
+              <div>
+                <label className="block text-sm text-slate-400 mb-1">Usuario</label>
+                <input type="text" value={user} onChange={e => setUser(e.target.value)}
+                  className="w-full bg-slate-800/50 border border-slate-700 rounded-xl px-4 py-3 input-focus focus:outline-none focus:border-blue-500"
+                  placeholder="Ingresa tu usuario" />
+              </div>
+              <div>
+                <label className="block text-sm text-slate-400 mb-1">Contraseña</label>
+                <input type="password" value={pass} onChange={e => setPass(e.target.value)}
+                  className="w-full bg-slate-800/50 border border-slate-700 rounded-xl px-4 py-3 input-focus focus:outline-none focus:border-blue-500"
+                  placeholder="••••••••" />
+              </div>
+              
+              {error && <p className="text-red-400 text-sm text-center bg-red-500/10 rounded-lg py-2">{error}</p>}
+              
+              <button type="submit" disabled={loading}
+                className="w-full btn-primary text-white font-semibold py-3 rounded-xl disabled:opacity-50">
+                {loading ? <span className="flex items-center justify-center gap-2"><span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span> Ingresando...</span> : 'Ingresar'}
+              </button>
+            </form>
+            
+            <div className="mt-6 pt-6 border-t border-slate-700/50">
+              <p className="text-xs text-slate-500 text-center mb-3">Usuarios de prueba:</p>
+              <div className="flex gap-2 justify-center text-xs">
+                <span className="px-2 py-1 bg-slate-800 rounded">admin / admin</span>
+                <span className="px-2 py-1 bg-slate-800 rounded">roberto / 1234</span>
+                <span className="px-2 py-1 bg-slate-800 rounded">demo / demo</span>
+              </div>
+            </div>
+          </div>
         </div>
       );
     };
 
     // ====== HEADER ======
-    const Header = ({ view, setView, connected }) => (
-      <header className="glass-dark sticky top-0 z-50 px-6 py-3">
+    const Header = ({ view, setView, user, onLogout, connected }) => (
+      <header className="glass-dark sticky top-0 z-40 px-6 py-3">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center">📦</div>
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center shadow-lg">📦</div>
             <div>
               <h1 className="text-lg font-bold gradient-text">SmartStock</h1>
               <p className="text-xs text-slate-500">Control de Incentivos</p>
@@ -94,21 +289,28 @@
           <nav className="flex gap-1 bg-slate-900/50 p-1 rounded-xl">
             {[
               { id: 'dashboard', label: 'Dashboard', icon: '📊' },
-              { id: 'pedidos', label: 'Nuevo Pedido', icon: '🛒' },
+              { id: 'pedidos', label: 'Pedido', icon: '🛒' },
               { id: 'historial', label: 'Historial', icon: '📋' },
               { id: 'contratos', label: 'Contratos', icon: '📄' },
               { id: 'inventario', label: 'Inventario', icon: '📦' },
             ].map(t => (
               <button key={t.id} onClick={() => setView(t.id)}
-                className={`px-3 py-2 rounded-lg text-sm font-medium transition ${view === t.id ? 'bg-gradient-to-r from-blue-500 to-purple-600 text-white' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>
-                <span className="mr-1">{t.icon}</span>{t.label}
+                className={`px-3 py-2 rounded-lg text-sm font-medium transition-all ${view === t.id ? 'bg-gradient-to-r from-blue-500 to-purple-600 text-white shadow-lg' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>
+                <span className="mr-1">{t.icon}</span><span className="hidden md:inline">{t.label}</span>
               </button>
             ))}
           </nav>
           
-          <div className={`flex items-center gap-2 px-3 py-1 rounded-full ${connected ? 'bg-emerald-500/20' : 'bg-red-500/20'}`}>
-            <div className={`w-2 h-2 rounded-full ${connected ? 'bg-emerald-400 animate-pulse' : 'bg-red-400'}`}></div>
-            <span className={`text-sm ${connected ? 'text-emerald-400' : 'text-red-400'}`}>{connected ? 'Conectado' : 'Desconectado'}</span>
+          <div className="flex items-center gap-4">
+            <div className={`flex items-center gap-2 px-3 py-1 rounded-full ${connected ? 'bg-emerald-500/20' : 'bg-red-500/20'}`}>
+              <div className={`w-2 h-2 rounded-full ${connected ? 'bg-emerald-400 animate-pulse' : 'bg-red-400'}`}></div>
+              <span className={`text-xs ${connected ? 'text-emerald-400' : 'text-red-400'}`}>{connected ? 'Online' : 'Offline'}</span>
+            </div>
+            <div className="flex items-center gap-2 pl-3 border-l border-slate-700">
+              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-400 to-purple-500 flex items-center justify-center text-sm font-bold">{user.charAt(0)}</div>
+              <span className="text-sm hidden md:block">{user}</span>
+              <button onClick={onLogout} className="text-slate-400 hover:text-white p-1" title="Cerrar sesión">🚪</button>
+            </div>
           </div>
         </div>
       </header>
@@ -118,87 +320,96 @@
     const Dashboard = () => {
       const [data, setData] = useState(null);
       const [loading, setLoading] = useState(true);
-      const [error, setError] = useState(null);
 
-      const cargar = async () => {
-        setLoading(true);
-        try {
-          const [stats, inv, acap] = await Promise.all([
-            api.get('/api/estadisticas'),
-            api.get('/api/inventario'),
-            api.get('/api/contratos/acaparamiento')
-          ]);
-          setData({ stats, inv, acap });
-          setError(null);
-        } catch (e) { setError('No se pudo conectar'); }
-        setLoading(false);
-      };
+      useEffect(() => {
+        const cargar = async () => {
+          try {
+            const [stats, inv, acap] = await Promise.all([
+              api.get('/api/estadisticas'), api.get('/api/inventario'), api.get('/api/contratos/acaparamiento')
+            ]);
+            setData({ stats, inv, acap });
+          } catch (e) {}
+          setLoading(false);
+        };
+        cargar();
+      }, []);
 
-      useEffect(() => { cargar(); }, []);
-
-      if (error) return <Error msg={error} onRetry={cargar} />;
       if (loading) return <Loading />;
+      if (!data) return <div className="text-center py-20 text-slate-400">Error al cargar datos</div>;
 
       const { stats, inv, acap } = data;
+      
+      const pieData = {
+        labels: ['En Uso', 'Inactivas'],
+        values: [stats?.total_en_uso || 0, stats?.total_inactivas || 0],
+        colors: ['#10b981', '#ef4444']
+      };
+      
+      const barData = {
+        labels: acap?.contratos?.slice(0, 6).map(c => c.cliente_nombre.split(' ')[0]) || [],
+        values: acap?.contratos?.slice(0, 6).map(c => c.porcentaje_inactivas) || [],
+        label: '% Inactivas'
+      };
 
       return (
         <div className="space-y-6 slide-in">
           {acap?.total_problematicos > 0 && (
-            <div className="glass rounded-xl p-4 border-l-4 border-amber-500 bg-amber-500/5 flex items-center gap-3">
+            <div className="glass rounded-xl p-4 border-l-4 border-amber-500 bg-amber-500/5 flex items-center gap-3 slide-up">
               <span className="text-2xl">⚠️</span>
               <div>
                 <p className="font-semibold text-amber-400">Alerta de Acaparamiento</p>
-                <p className="text-sm text-slate-300">{acap.total_problematicos} contratos con +50% tarjetas inactivas. Desperdicio: <span className="text-amber-400 font-bold">${stats?.desperdicio_estimado_mxn?.toLocaleString()} MXN</span></p>
+                <p className="text-sm text-slate-300">{acap.total_problematicos} contratos con +50% inactivas. Desperdicio: <span className="text-amber-400 font-bold">${stats?.desperdicio_estimado_mxn?.toLocaleString()} MXN</span></p>
               </div>
             </div>
           )}
 
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
             <KPI title="Total Tarjetas" value={stats?.total_tarjetas?.toLocaleString()} sub="Emitidas" icon="💳" color="blue" />
-            <KPI title="En Uso" value={stats?.total_en_uso?.toLocaleString()} sub={`${stats?.porcentaje_uso}%`} icon="✅" color="emerald" />
-            <KPI title="Inactivas" value={stats?.total_inactivas?.toLocaleString()} sub={`${stats?.porcentaje_inactivas}%`} icon="📦" color="red" />
+            <KPI title="En Uso" value={stats?.total_en_uso?.toLocaleString()} sub={`${stats?.porcentaje_uso}%`} icon="✅" color="emerald" trend={5} />
+            <KPI title="Inactivas" value={stats?.total_inactivas?.toLocaleString()} sub={`${stats?.porcentaje_inactivas}%`} icon="📦" color="red" trend={-3} />
             <KPI title="Problemáticos" value={stats?.contratos_problematicos} sub={`de ${stats?.total_contratos}`} icon="⚠️" color="amber" />
             <KPI title="Pedidos Hoy" value={stats?.pedidos_hoy || 0} sub="Procesados" icon="🛒" color="purple" />
           </div>
 
-          <div className="grid lg:grid-cols-2 gap-6">
+          <div className="grid lg:grid-cols-3 gap-6">
+            <PieChart data={pieData} title="📊 Distribución de Tarjetas" />
+            <BarChart data={barData} title="📈 Top Acaparadores (%)" />
+            
             <div className="glass rounded-2xl p-5">
-              <h2 className="font-bold mb-4 flex items-center gap-2">📦 Inventario</h2>
-              <div className="space-y-2 max-h-80 overflow-y-auto">
+              <h3 className="font-semibold mb-4">📦 Inventario Rápido</h3>
+              <div className="space-y-2 max-h-52 overflow-y-auto">
                 {inv?.productos?.map(p => {
-                  const pct = Math.min((p.stock_actual / (p.stock_alerta * 3)) * 100, 100);
                   const colors = { critico: 'bg-red-500', bajo: 'bg-amber-500', normal: 'bg-blue-500', optimo: 'bg-emerald-500' };
                   return (
-                    <div key={p.id} className="glass rounded-lg p-3">
-                      <div className="flex justify-between mb-2">
-                        <span className="font-medium">{p.nombre}</span>
-                        <span className="mono font-bold">{p.stock_actual.toLocaleString()}</span>
-                      </div>
-                      <div className="h-2 bg-slate-800 rounded-full overflow-hidden">
-                        <div className={`h-full ${colors[p.nivel]} rounded-full`} style={{ width: `${pct}%` }} />
-                      </div>
+                    <div key={p.id} className="flex items-center gap-3 p-2 rounded-lg hover:bg-slate-800/30 transition">
+                      <div className={`w-2 h-2 rounded-full ${colors[p.nivel]}`}></div>
+                      <span className="flex-1 text-sm truncate">{p.nombre}</span>
+                      <span className="mono text-sm font-medium">{p.stock_actual.toLocaleString()}</span>
                     </div>
                   );
                 })}
               </div>
             </div>
+          </div>
 
-            <div className="glass rounded-2xl p-5">
-              <h2 className="font-bold mb-4 flex items-center gap-2">🚨 Top Acaparadores</h2>
-              <div className="space-y-2 max-h-80 overflow-y-auto">
-                {acap?.contratos?.slice(0, 8).map(c => (
-                  <div key={c.contrato_id} className="glass rounded-lg p-3 border-l-4 border-red-500">
-                    <div className="flex justify-between">
-                      <span className="font-medium text-sm truncate flex-1">{c.cliente_nombre}</span>
-                      <span className="text-red-400 font-bold ml-2">{c.porcentaje_inactivas}%</span>
+          <div className="glass rounded-2xl p-5">
+            <h3 className="font-semibold mb-4">🚨 Contratos Críticos</h3>
+            <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-3">
+              {acap?.contratos?.slice(0, 4).map(c => (
+                <div key={c.contrato_id} className="bg-slate-800/30 rounded-xl p-4 border-l-4 border-red-500 card-hover">
+                  <p className="font-medium truncate">{c.cliente_nombre}</p>
+                  <div className="flex items-end justify-between mt-2">
+                    <div>
+                      <p className="text-xs text-slate-400">Inactivas</p>
+                      <p className="text-red-400 font-bold text-xl">{c.porcentaje_inactivas}%</p>
                     </div>
-                    <div className="flex gap-3 text-xs text-slate-400 mt-1">
-                      <span>Total: {c.tarjetas_totales.toLocaleString()}</span>
-                      <span>Sin usar: <span className="text-red-400">{c.tarjetas_inactivas.toLocaleString()}</span></span>
+                    <div className="text-right">
+                      <p className="text-xs text-slate-400">Sin usar</p>
+                      <p className="text-sm mono">{c.tarjetas_inactivas.toLocaleString()}</p>
                     </div>
                   </div>
-                ))}
-              </div>
+                </div>
+              ))}
             </div>
           </div>
         </div>
@@ -207,6 +418,7 @@
 
     // ====== NUEVO PEDIDO ======
     const NuevoPedido = () => {
+      const { addToast } = useToast();
       const [clientes, setClientes] = useState([]);
       const [productos, setProductos] = useState([]);
       const [cliente, setCliente] = useState('');
@@ -217,6 +429,7 @@
       const [resultado, setResultado] = useState(null);
       const [loading, setLoading] = useState(true);
       const [processing, setProcessing] = useState(false);
+      const [busqueda, setBusqueda] = useState('');
 
       useEffect(() => {
         const cargar = async () => {
@@ -250,7 +463,10 @@
         try {
           const r = await api.post('/api/pedido/validar', { cliente_id: parseInt(cliente), producto_id: parseInt(producto), cantidad: parseInt(cantidad) });
           setResultado(r);
-        } catch (e) { setResultado({ estado: 'error', mensaje: 'Error de conexión' }); }
+          if (r.estado === 'aprobado') addToast('Pedido validado correctamente', 'success');
+          else if (r.estado === 'aprobado_parcial') addToast('Pedido ajustado por Regla de Oro', 'info');
+          else addToast('Pedido rechazado', 'error');
+        } catch (e) { addToast('Error de conexión', 'error'); }
         setProcessing(false);
       };
 
@@ -260,13 +476,19 @@
           const r = await api.post('/api/pedido/confirmar', { cliente_id: parseInt(cliente), producto_id: parseInt(producto), cantidad: resultado.cantidad_aprobada });
           if (r.success) {
             setResultado({ ...resultado, confirmado: true, tracking: r.pedido.tracking });
+            addToast(`¡Pedido confirmado! Tracking: ${r.pedido.tracking}`, 'success');
           }
-        } catch (e) {}
+        } catch (e) { addToast('Error al confirmar', 'error'); }
         setProcessing(false);
+      };
+
+      const limpiar = () => {
+        setCliente(''); setProducto(''); setCantidad(''); setResultado(null);
       };
 
       if (loading) return <Loading />;
 
+      const clientesFiltrados = clientes.filter(c => c.name.toLowerCase().includes(busqueda.toLowerCase()));
       const prodsDisp = contratos.length ? productos.filter(p => contratos.some(c => c.producto_id === p.id)) : productos;
 
       return (
@@ -277,17 +499,21 @@
           </div>
 
           <div className="glass rounded-2xl p-6">
+            <div className="mb-4">
+              <SearchInput value={busqueda} onChange={setBusqueda} placeholder="Buscar cliente..." />
+            </div>
+            
             <div className="grid md:grid-cols-2 gap-4 mb-4">
               <div>
                 <label className="block text-sm text-slate-400 mb-1">Cliente</label>
-                <select value={cliente} onChange={e => setCliente(e.target.value)} className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 focus:ring-2 focus:ring-blue-500">
+                <select value={cliente} onChange={e => setCliente(e.target.value)} className="w-full bg-slate-800/50 border border-slate-700 rounded-xl px-4 py-3 input-focus focus:outline-none focus:border-blue-500">
                   <option value="">Seleccionar...</option>
-                  {clientes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  {clientesFiltrados.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
               </div>
               <div>
                 <label className="block text-sm text-slate-400 mb-1">Producto</label>
-                <select value={producto} onChange={e => setProducto(e.target.value)} disabled={!cliente} className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 disabled:opacity-50">
+                <select value={producto} onChange={e => setProducto(e.target.value)} disabled={!cliente} className="w-full bg-slate-800/50 border border-slate-700 rounded-xl px-4 py-3 disabled:opacity-50 input-focus focus:outline-none focus:border-blue-500">
                   <option value="">Seleccionar...</option>
                   {prodsDisp.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
@@ -295,7 +521,7 @@
             </div>
 
             {contratoActual && (
-              <div className="glass rounded-xl p-4 mb-4">
+              <div className="glass rounded-xl p-4 mb-4 slide-up">
                 <div className="grid grid-cols-4 gap-3 text-center">
                   <div className="bg-slate-800/50 rounded-lg p-2">
                     <p className="text-xs text-slate-400">Límite</p>
@@ -326,16 +552,16 @@
             <div className="flex gap-3">
               <div className="flex-1">
                 <label className="block text-sm text-slate-400 mb-1">Cantidad</label>
-                <input type="number" value={cantidad} onChange={e => { setCantidad(e.target.value); setResultado(null); }} placeholder="Ej: 500" className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-xl font-bold mono" />
+                <input type="number" value={cantidad} onChange={e => { setCantidad(e.target.value); setResultado(null); }} placeholder="Ej: 500" className="w-full bg-slate-800/50 border border-slate-700 rounded-xl px-4 py-3 text-xl font-bold mono input-focus focus:outline-none focus:border-blue-500" />
               </div>
-              <button onClick={validar} disabled={!cliente || !producto || !cantidad || processing} className={`self-end px-6 py-3 rounded-xl font-semibold ${!cliente || !producto || !cantidad ? 'bg-slate-700 text-slate-400' : 'bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700'}`}>
-                {processing ? '...' : 'Validar'}
+              <button onClick={validar} disabled={!cliente || !producto || !cantidad || processing} className="self-end px-6 py-3 rounded-xl font-semibold btn-primary text-white disabled:opacity-50 disabled:transform-none">
+                {processing ? '...' : '✓ Validar'}
               </button>
             </div>
           </div>
 
           {resultado && (
-            <div className={`glass rounded-2xl p-5 slide-in border-2 ${resultado.estado === 'aprobado' ? 'border-emerald-500 bg-emerald-500/5' : resultado.estado === 'aprobado_parcial' ? 'border-amber-500 bg-amber-500/5' : 'border-red-500 bg-red-500/5'}`}>
+            <div className={`glass rounded-2xl p-5 slide-up border-2 ${resultado.estado === 'aprobado' ? 'border-emerald-500 bg-emerald-500/5' : resultado.estado === 'aprobado_parcial' ? 'border-amber-500 bg-amber-500/5' : 'border-red-500 bg-red-500/5'}`}>
               <div className="flex items-start gap-4">
                 <div className={`w-14 h-14 rounded-xl flex items-center justify-center text-2xl ${resultado.estado === 'aprobado' ? 'bg-emerald-500/20' : resultado.estado === 'aprobado_parcial' ? 'bg-amber-500/20' : 'bg-red-500/20'}`}>
                   {resultado.confirmado ? '🎉' : resultado.estado === 'aprobado' ? '✅' : resultado.estado === 'aprobado_parcial' ? '⚠️' : '❌'}
@@ -347,9 +573,9 @@
                   <p className="text-slate-300 text-sm mb-3">{resultado.mensaje}</p>
                   
                   {resultado.confirmado && (
-                    <div className="bg-slate-800 rounded-lg p-3 mb-3">
+                    <div className="bg-slate-800 rounded-lg p-4 mb-3">
                       <p className="text-sm text-slate-400">Número de Tracking:</p>
-                      <p className="text-xl font-bold text-blue-400 mono">{resultado.tracking}</p>
+                      <p className="text-2xl font-bold text-blue-400 mono">{resultado.tracking}</p>
                     </div>
                   )}
 
@@ -370,11 +596,16 @@
                     </div>
                   )}
 
-                  {!resultado.confirmado && resultado.cantidad_aprobada > 0 && (
-                    <button onClick={confirmar} className={`w-full py-3 rounded-xl font-semibold ${resultado.estado === 'aprobado' ? 'bg-gradient-to-r from-emerald-500 to-teal-500' : 'bg-gradient-to-r from-amber-500 to-orange-500'}`}>
-                      ✓ Confirmar Pedido ({resultado.cantidad_aprobada?.toLocaleString()} tarjetas)
+                  <div className="flex gap-2">
+                    {!resultado.confirmado && resultado.cantidad_aprobada > 0 && (
+                      <button onClick={confirmar} className="flex-1 py-3 rounded-xl font-semibold btn-success text-white">
+                        ✓ Confirmar ({resultado.cantidad_aprobada?.toLocaleString()})
+                      </button>
+                    )}
+                    <button onClick={limpiar} className="px-4 py-3 rounded-xl font-semibold bg-slate-700 hover:bg-slate-600 transition">
+                      {resultado.confirmado ? 'Nuevo Pedido' : 'Cancelar'}
                     </button>
-                  )}
+                  </div>
                 </div>
               </div>
             </div>
@@ -385,32 +616,66 @@
 
     // ====== HISTORIAL ======
     const Historial = () => {
+      const { addToast } = useToast();
       const [pedidos, setPedidos] = useState([]);
       const [loading, setLoading] = useState(true);
+      const [busqueda, setBusqueda] = useState('');
 
       useEffect(() => {
         api.get('/api/pedidos/historial').then(d => { setPedidos(d.pedidos || []); setLoading(false); });
       }, []);
 
+      const exportarCSV = () => {
+        if (pedidos.length === 0) { addToast('No hay pedidos para exportar', 'error'); return; }
+        
+        const headers = ['ID', 'Fecha', 'Cliente', 'Producto', 'Solicitado', 'Aprobado', 'Estado', 'Tracking'];
+        const rows = pedidos.map(p => [p.id, p.fecha, p.cliente_nombre, p.producto_nombre, p.cantidad_solicitada, p.cantidad_aprobada, p.estado, p.tracking]);
+        const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+        
+        const blob = new Blob([csv], { type: 'text/csv' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `historial_pedidos_${new Date().toISOString().split('T')[0]}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+        
+        addToast('Archivo CSV descargado', 'success');
+      };
+
       if (loading) return <Loading />;
+
+      const pedidosFiltrados = pedidos.filter(p => 
+        p.cliente_nombre.toLowerCase().includes(busqueda.toLowerCase()) ||
+        p.tracking.toLowerCase().includes(busqueda.toLowerCase())
+      );
 
       return (
         <div className="space-y-6 slide-in">
-          <div className="flex justify-between items-center">
-            <h1 className="text-2xl font-bold">Historial de Pedidos</h1>
-            <span className="px-3 py-1 bg-blue-500/20 text-blue-400 rounded-lg text-sm">{pedidos.length} pedidos</span>
+          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+            <div>
+              <h1 className="text-2xl font-bold">Historial de Pedidos</h1>
+              <p className="text-slate-400 text-sm">{pedidos.length} pedidos registrados</p>
+            </div>
+            <div className="flex gap-3 w-full md:w-auto">
+              <div className="flex-1 md:w-64">
+                <SearchInput value={busqueda} onChange={setBusqueda} placeholder="Buscar por cliente o tracking..." />
+              </div>
+              <button onClick={exportarCSV} className="px-4 py-2 bg-emerald-500/20 text-emerald-400 rounded-xl hover:bg-emerald-500/30 transition flex items-center gap-2">
+                <span>📥</span> Exportar CSV
+              </button>
+            </div>
           </div>
 
-          {pedidos.length === 0 ? (
+          {pedidosFiltrados.length === 0 ? (
             <div className="glass rounded-2xl p-12 text-center">
               <span className="text-5xl mb-4 block">📋</span>
-              <p className="text-slate-400">No hay pedidos registrados aún</p>
-              <p className="text-slate-500 text-sm">Los pedidos confirmados aparecerán aquí</p>
+              <p className="text-slate-400">{busqueda ? 'No se encontraron pedidos' : 'No hay pedidos registrados'}</p>
             </div>
           ) : (
             <div className="space-y-3">
-              {pedidos.map(p => (
-                <div key={p.id} className={`glass rounded-xl p-4 border-l-4 ${p.estado === 'aprobado' ? 'border-emerald-500' : 'border-amber-500'}`}>
+              {pedidosFiltrados.map((p, i) => (
+                <div key={p.id} className={`glass rounded-xl p-4 border-l-4 card-hover ${p.estado === 'aprobado' ? 'border-emerald-500' : 'border-amber-500'}`} style={{ animationDelay: `${i * 50}ms` }}>
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="font-bold">{p.cliente_nombre}</p>
@@ -418,12 +683,12 @@
                     </div>
                     <div className="text-right">
                       <p className="text-lg font-bold mono">{p.cantidad_aprobada.toLocaleString()}</p>
-                      <p className="text-xs text-slate-400">de {p.cantidad_solicitada.toLocaleString()} solicitadas</p>
+                      <p className="text-xs text-slate-400">de {p.cantidad_solicitada.toLocaleString()}</p>
                     </div>
                   </div>
                   <div className="flex items-center justify-between mt-3 pt-3 border-t border-slate-800">
                     <span className="text-xs text-slate-500">{p.fecha}</span>
-                    <span className="px-2 py-1 bg-blue-500/20 text-blue-400 rounded text-xs mono">{p.tracking}</span>
+                    <span className="px-3 py-1 bg-blue-500/20 text-blue-400 rounded-lg text-xs mono font-medium">{p.tracking}</span>
                   </div>
                 </div>
               ))}
@@ -438,6 +703,7 @@
       const [contratos, setContratos] = useState([]);
       const [loading, setLoading] = useState(true);
       const [filtro, setFiltro] = useState('todos');
+      const [busqueda, setBusqueda] = useState('');
 
       useEffect(() => {
         api.get('/api/contratos').then(d => { setContratos(d.contratos || []); setLoading(false); });
@@ -445,20 +711,29 @@
 
       if (loading) return <Loading />;
 
-      const filtrados = filtro === 'todos' ? contratos : filtro === 'problematicos' ? contratos.filter(c => c.porcentaje_inactivas > 50) : contratos.filter(c => c.porcentaje_inactivas <= 20);
+      let filtrados = contratos;
+      if (filtro === 'problematicos') filtrados = contratos.filter(c => c.porcentaje_inactivas > 50);
+      if (filtro === 'saludables') filtrados = contratos.filter(c => c.porcentaje_inactivas <= 20);
+      if (busqueda) filtrados = filtrados.filter(c => c.cliente_nombre.toLowerCase().includes(busqueda.toLowerCase()));
 
       return (
         <div className="space-y-6 slide-in">
-          <div className="flex justify-between items-center">
+          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
             <h1 className="text-2xl font-bold">Contratos</h1>
-            <div className="flex gap-2">
-              {[{ id: 'todos', label: 'Todos' }, { id: 'problematicos', label: '🔴 Problemáticos' }, { id: 'saludables', label: '🟢 Saludables' }].map(f => (
-                <button key={f.id} onClick={() => setFiltro(f.id)} className={`px-3 py-1 rounded-lg text-sm ${filtro === f.id ? 'bg-blue-500 text-white' : 'bg-slate-800 text-slate-400 hover:bg-slate-700'}`}>{f.label}</button>
+            <div className="flex flex-wrap gap-2">
+              {[{ id: 'todos', label: 'Todos', count: contratos.length }, { id: 'problematicos', label: '🔴 Problemáticos', count: contratos.filter(c => c.porcentaje_inactivas > 50).length }, { id: 'saludables', label: '🟢 Saludables', count: contratos.filter(c => c.porcentaje_inactivas <= 20).length }].map(f => (
+                <button key={f.id} onClick={() => setFiltro(f.id)} className={`px-3 py-1.5 rounded-lg text-sm transition ${filtro === f.id ? 'bg-blue-500 text-white' : 'bg-slate-800 text-slate-400 hover:bg-slate-700'}`}>
+                  {f.label} <span className="ml-1 opacity-60">({f.count})</span>
+                </button>
               ))}
             </div>
           </div>
+          
+          <div className="w-full md:w-80">
+            <SearchInput value={busqueda} onChange={setBusqueda} placeholder="Buscar cliente..." />
+          </div>
 
-          <div className="glass rounded-2xl overflow-hidden">
+          <div className="glass rounded-2xl overflow-hidden overflow-x-auto">
             <table className="w-full">
               <thead className="bg-slate-900/50">
                 <tr className="text-left text-sm text-slate-400">
@@ -473,7 +748,7 @@
               </thead>
               <tbody>
                 {filtrados.map(c => (
-                  <tr key={c.id} className="border-t border-slate-800 hover:bg-slate-800/30">
+                  <tr key={c.id} className="border-t border-slate-800 hover:bg-slate-800/30 transition">
                     <td className="px-4 py-3 font-medium">{c.cliente_nombre}</td>
                     <td className="px-4 py-3 text-slate-400">{c.producto_nombre}</td>
                     <td className="px-4 py-3 text-right mono">{c.limite.toLocaleString()}</td>
@@ -499,6 +774,7 @@
     const Inventario = () => {
       const [inv, setInv] = useState(null);
       const [loading, setLoading] = useState(true);
+      const [busqueda, setBusqueda] = useState('');
 
       useEffect(() => {
         api.get('/api/inventario').then(d => { setInv(d); setLoading(false); });
@@ -507,13 +783,16 @@
       if (loading) return <Loading />;
 
       const colors = { critico: 'border-red-500 bg-red-500/5', bajo: 'border-amber-500 bg-amber-500/5', normal: 'border-blue-500 bg-blue-500/5', optimo: 'border-emerald-500 bg-emerald-500/5' };
+      const barColors = { critico: 'bg-red-500', bajo: 'bg-amber-500', normal: 'bg-blue-500', optimo: 'bg-emerald-500' };
       const labels = { critico: { text: 'CRÍTICO', color: 'text-red-400' }, bajo: { text: 'BAJO', color: 'text-amber-400' }, normal: { text: 'NORMAL', color: 'text-blue-400' }, optimo: { text: 'ÓPTIMO', color: 'text-emerald-400' } };
+
+      const productosFiltrados = inv?.productos?.filter(p => p.nombre.toLowerCase().includes(busqueda.toLowerCase())) || [];
 
       return (
         <div className="space-y-6 slide-in">
-          <div className="flex justify-between items-center">
+          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
             <h1 className="text-2xl font-bold">Control de Inventario</h1>
-            <div className="flex gap-2">
+            <div className="flex gap-2 flex-wrap">
               <span className="px-3 py-1 bg-emerald-500/20 text-emerald-400 rounded-lg text-sm">Óptimos: {inv?.resumen?.optimos}</span>
               <span className="px-3 py-1 bg-blue-500/20 text-blue-400 rounded-lg text-sm">Normales: {inv?.resumen?.normales}</span>
               <span className="px-3 py-1 bg-amber-500/20 text-amber-400 rounded-lg text-sm">Bajos: {inv?.resumen?.bajos}</span>
@@ -521,16 +800,20 @@
             </div>
           </div>
 
+          <div className="w-full md:w-80">
+            <SearchInput value={busqueda} onChange={setBusqueda} placeholder="Buscar producto..." />
+          </div>
+
           {inv?.alertas?.length > 0 && (
             <div className="glass rounded-xl p-4 border-l-4 border-red-500 bg-red-500/5">
-              <h3 className="font-semibold text-red-400 mb-2">⚠️ Alertas</h3>
+              <h3 className="font-semibold text-red-400 mb-2">⚠️ Alertas Activas</h3>
               {inv.alertas.map((a, i) => <p key={i} className="text-sm text-slate-300">[{a.tipo}] {a.producto}: {a.mensaje}</p>)}
             </div>
           )}
 
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {inv?.productos?.map(p => (
-              <div key={p.id} className={`glass rounded-2xl p-5 border-l-4 card-hover ${colors[p.nivel]}`}>
+            {productosFiltrados.map((p, i) => (
+              <div key={p.id} className={`glass rounded-2xl p-5 border-l-4 card-hover ${colors[p.nivel]}`} style={{ animationDelay: `${i * 50}ms` }}>
                 <div className="flex justify-between items-start mb-4">
                   <div>
                     <h3 className="font-bold text-lg">{p.nombre}</h3>
@@ -538,16 +821,19 @@
                   </div>
                   <span className="text-3xl">📦</span>
                 </div>
-                <div className="flex justify-between mb-2">
-                  <span className="text-slate-400">Stock</span>
-                  <span className="text-xl font-bold mono">{p.stock_actual.toLocaleString()}</span>
-                </div>
-                <div className="flex justify-between mb-3">
-                  <span className="text-slate-400">Alerta</span>
-                  <span className="text-amber-400 mono">{p.stock_alerta.toLocaleString()}</span>
-                </div>
-                <div className="h-2 bg-slate-800 rounded-full overflow-hidden">
-                  <div className={`h-full rounded-full ${p.nivel === 'critico' ? 'bg-red-500' : p.nivel === 'bajo' ? 'bg-amber-500' : p.nivel === 'normal' ? 'bg-blue-500' : 'bg-emerald-500'}`} style={{ width: `${Math.min((p.stock_actual / (p.stock_alerta * 3)) * 100, 100)}%` }} />
+                <div className="space-y-2">
+                  <div className="flex justify-between">
+                    <span className="text-slate-400 text-sm">Stock Actual</span>
+                    <span className="text-xl font-bold mono">{p.stock_actual.toLocaleString()}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400 text-sm">Nivel Alerta</span>
+                    <span className="text-amber-400 mono">{p.stock_alerta.toLocaleString()}</span>
+                  </div>
+                  <div className="h-3 bg-slate-800 rounded-full overflow-hidden mt-3">
+                    <div className={`h-full rounded-full transition-all duration-1000 ${barColors[p.nivel]}`} style={{ width: `${Math.min((p.stock_actual / (p.stock_alerta * 3)) * 100, 100)}%` }} />
+                  </div>
+                  <p className="text-xs text-slate-500 text-right">Ratio: {(p.stock_actual / p.stock_alerta).toFixed(1)}x del mínimo</p>
                 </div>
               </div>
             ))}
@@ -556,27 +842,38 @@
       );
     };
 
-    // ====== APP ======
+    // ====== APP PRINCIPAL ======
     const App = () => {
+      const [user, setUser] = useState(null);
       const [view, setView] = useState('dashboard');
       const [connected, setConnected] = useState(false);
 
       useEffect(() => {
         api.get('/api/health').then(() => setConnected(true)).catch(() => setConnected(false));
+        const interval = setInterval(() => {
+          api.get('/api/health').then(() => setConnected(true)).catch(() => setConnected(false));
+        }, 30000);
+        return () => clearInterval(interval);
       }, []);
 
+      if (!user) return <Login onLogin={setUser} />;
+
       return (
-        <div className="min-h-screen">
-          <Header view={view} setView={setView} connected={connected} />
-          <main className="max-w-7xl mx-auto px-6 py-6">
-            {view === 'dashboard' && <Dashboard />}
-            {view === 'pedidos' && <NuevoPedido />}
-            {view === 'historial' && <Historial />}
-            {view === 'contratos' && <Contratos />}
-            {view === 'inventario' && <Inventario />}
-          </main>
-          <footer className="text-center py-4 text-slate-500 text-sm">SmartStock v2.0 — Hackathon 2024</footer>
-        </div>
+        <ToastProvider>
+          <div className="min-h-screen">
+            <Header view={view} setView={setView} user={user} onLogout={() => setUser(null)} connected={connected} />
+            <main className="max-w-7xl mx-auto px-4 md:px-6 py-6">
+              {view === 'dashboard' && <Dashboard />}
+              {view === 'pedidos' && <NuevoPedido />}
+              {view === 'historial' && <Historial />}
+              {view === 'contratos' && <Contratos />}
+              {view === 'inventario' && <Inventario />}
+            </main>
+            <footer className="text-center py-4 text-slate-500 text-sm border-t border-slate-800/50">
+              SmartStock v2.0 — Hackathon 2024 — {new Date().toLocaleDateString()}
+            </footer>
+          </div>
+        </ToastProvider>
       );
     };
 
